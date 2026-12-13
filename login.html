@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<!-- © 2026 rldomondon. All rights reserved. Unauthorized copying or distribution is prohibited. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in · Santa's Workshop Games</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Nunito:wght@500;700;800&display=swap">
+<style>
+/* VOICE: warm welcome at the North Pole door
+   IDEA: a gift tag you sign to get in
+   PICTURE: the cream tag card with red and gold trim on pine green
+   COLOUR+TYPE: pine green, cranberry, gold; Mountains of Christmas + Nunito
+   LAYOUT: one centered card, one calm column */
+:root{--bg:#1b6e8f;--red:#c4202f;--gold:#e8b53c;--ink:#1b2a22;--muted:#5b6b61}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 16px;background:radial-gradient(circle at 30% 10%,#2389b0,var(--bg) 60%);font:16px/1.55 Nunito,system-ui,sans-serif;color:var(--ink)}
+.card{width:min(100%,420px);background:#fffaf0;border-radius:24px;padding:28px 24px;box-shadow:0 0 0 7px var(--red),0 0 0 11px var(--gold),0 24px 50px rgba(0,0,0,.4);text-align:center}
+h1{font-family:"Mountains of Christmas",Georgia,serif;font-size:42px;line-height:1.05;margin:0 0 6px;color:var(--red)}
+p{margin:0 0 16px;color:var(--muted)}
+label{display:block;text-align:left;font-weight:800;margin-bottom:6px}
+input{width:100%;height:50px;border-radius:12px;border:2px solid #cfd9cc;padding:0 14px;font-size:17px;background:#fff;color:var(--ink)}
+input:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#code{letter-spacing:.4em;text-align:center;font-size:24px;font-weight:800}
+button{width:100%;min-height:52px;margin-top:14px;border:0;border-radius:12px;background:var(--red);color:#fff;font:800 17px Nunito,sans-serif;cursor:pointer}
+button:disabled{opacity:.6;cursor:default}
+.link{background:none;color:var(--red);min-height:44px;margin-top:6px;font-size:15px}
+.msg{min-height:1.5em;margin:12px 0 0;font-weight:700;color:var(--red)}
+.ok{color:#1d6b48}
+[hidden]{display:none!important}
+.spam{display:flex;gap:10px;align-items:flex-start;text-align:left;margin:14px 0 0;padding:12px 14px;border-radius:12px;background:#fff1c7;border:2px solid #e8b53c;color:#5a3d00;font-size:15px;line-height:1.4}.spam b{color:#3b2300}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main class="card">
+  <h1>Santa's Workshop</h1>
+  <form id="emailForm">
+    <p>Sign in with the email address you bought the app with. We'll email you a 6-digit code.</p>
+    <label for="email">Email address</label>
+    <input id="email" type="email" autocomplete="email" required placeholder="you@example.com">
+    <button id="sendBtn" type="submit">Send me a code</button>
+  </form>
+  <form id="codeForm" hidden>
+    <p id="sentTo">Check your email for a 6-digit code.</p>
+    <label for="code">Code</label>
+    <input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="8" required placeholder="123456">
+    <button id="codeBtn" type="submit">Sign in</button>
+    <p class="spam" role="note"><span aria-hidden="true" style="font-size:20px">📩</span><span><b>Can't find the code?</b> Check your <b>Spam</b> or <b>Junk</b> folder. If it's there, mark it <b>"Not spam"</b> so the next one lands in your inbox.</span></p>
+    <button class="link" id="back" type="button">Use a different email</button>
+  </form>
+  <p class="msg" id="msg" role="status"></p>
+  <p style="margin:18px 0 0;font-size:13px;color:#5b6b61">© 2026 rldomondon. All rights reserved.<br>Licensed for personal use by one household. Do not resell or share.</p>
+</main>
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from "/config.js";
+const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const EDITION = "kids"; // this site's edition; buyers need it (or "all") in buyer_editions
+const $ = id => document.getElementById(id);
+const next = (() => { const n = new URLSearchParams(location.search).get("next") || "/"; return n.startsWith("/") && !n.startsWith("//") ? n : "/"; })();
+const say = (t, good) => { $("msg").textContent = t; $("msg").classList.toggle("ok", !!good); };
+const NOPE = "This email doesn't have access to this edition. Sign in with the email you used to buy it, or contact the seller.";
+// Has this signed-in buyer bought this edition (or all editions)?
+const allowed = async () => {
+  const { data, error } = await sb.from("buyer_editions").select("edition").in("edition", [EDITION, "all"]).limit(1);
+  return !error && Array.isArray(data) && data.length > 0;
+};
+const enter = s => {
+  document.cookie = `xg_at=${encodeURIComponent(s.access_token)}; Path=/; Max-Age=${Math.max(60, (s.expires_at || 0) - Math.floor(Date.now() / 1000))}; Secure; SameSite=Lax`;
+  location.replace(next);
+};
+// Already signed in on this device? Go straight in.
+const { data } = await sb.auth.getSession();
+if (new URLSearchParams(location.search).get("denied")) { await sb.auth.signOut(); document.cookie = "xg_at=; Path=/; Max-Age=0; Secure; SameSite=Lax"; say(NOPE); }
+else if (data.session) {
+  say("Signing you in…", true);
+  if (await allowed()) enter(data.session); else { await sb.auth.signOut(); say(NOPE); }
+}
+
+let email = "";
+$("emailForm").addEventListener("submit", async e => {
+  e.preventDefault(); email = $("email").value.trim().toLowerCase(); if (!email) return;
+  $("sendBtn").disabled = true; say("");
+  const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+  $("sendBtn").disabled = false;
+  if (error) {
+    const m = (error.message || "").toLowerCase();
+    say(m.includes("signup") || m.includes("not found") || m.includes("not allowed")
+      ? "That email doesn't have access. Use the email address you bought the app with."
+      : m.includes("rate") ? "Too many tries. Wait a minute, then try again."
+      : "Couldn't send the code. Check the address and try again.");
+    return;
+  }
+  $("sentTo").textContent = `We emailed a code to ${email}. It may take a minute, and check spam too.`;
+  $("emailForm").hidden = true; $("codeForm").hidden = false; $("code").focus(); say("");
+});
+$("codeForm").addEventListener("submit", async e => {
+  e.preventDefault(); const token = $("code").value.replace(/\D/g, ""); if (!token) return;
+  $("codeBtn").disabled = true; say("");
+  const { data, error } = await sb.auth.verifyOtp({ email, token, type: "email" });
+  $("codeBtn").disabled = false;
+  if (error || !data.session) { say("That code didn't work. Check it, or go back and send a new one."); return; }
+  if (!(await allowed())) { await sb.auth.signOut(); say(NOPE); $("codeForm").hidden = true; $("emailForm").hidden = false; return; }
+  say("Welcome in!", true); enter(data.session);
+});
+$("back").addEventListener("click", () => { $("codeForm").hidden = true; $("emailForm").hidden = false; $("code").value = ""; say(""); $("email").focus(); });
+</script>
+</body>
+</html>
